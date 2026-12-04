@@ -24,8 +24,8 @@ jobs:
       with:
         go-version-file: go.mod
 
-    - name: Run Revive Action by building from repository
-      uses: morphy2k/revive-action@bd8016177e3722fe0aad85e22507805641be5bb1 # v2.7.8
+    - name: Run Revive
+      run: go run github.com/mgechev/revive@v1.11.0 ./...
 
     - name: Install dependencies
       run: make update-deps
@@ -49,13 +49,11 @@ jobs:
     - name: Test
       run: sudo PATH=${PATH}:./bin ./hack/test-go.sh
 
-    - name: Send coverage
-      uses: shogo82148/actions-goveralls@9606dbc5ac5cf888a0e9ef901515c3cd516a2790 # v1
+    - name: Upload coverage
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        path-to-profile: coverage.out
-        flag-name: Go-${{ matrix.go }}
-      env:
-        KUBEBUILDER_ASSETS: "$(pwd)/bin"
+        name: coverage-${{ matrix.os }}
+        path: coverage.out
 
   e2e-test:
     name: e2e test
