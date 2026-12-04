@@ -3,6 +3,7 @@ on:
   push:
     tags:
       - v*
+      - '!v*-criteo.*'
 env:
   image-push-owner: 'k8snetworkplumbingwg'
 jobs:
