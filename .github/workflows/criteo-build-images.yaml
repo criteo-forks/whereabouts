@@ -1,0 +1,86 @@
+name: Criteo Build Images
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches:
+      - master
+      - 'criteo/**'
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+-criteo.*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Whereabouts
+    if: github.repository == 'criteo-forks/whereabouts'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      IMAGE: ghcr.io/criteo-forks/whereabouts
+      PUSH: ${{ github.event_name != 'pull_request' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+        with:
+          platforms: arm64
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
+
+      - name: Login to ghcr.io
+        if: env.PUSH == 'true'
+        uses: docker/login-action@5e57cd118135c172c3672efd75eb46360885c0ef # v3.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute tags
+        id: tags
+        run: |
+          ref="${GITHUB_REF_NAME//\//-}"
+          ref="${ref//[^a-zA-Z0-9_.-]/-}"
+          ref="${ref:0:128}"
+          if [[ "${PUSH}" == "true" ]]; then
+            tags="${IMAGE}:${GITHUB_SHA},${IMAGE}:${ref}"
+          else
+            tags="criteo-local/whereabouts:${GITHUB_SHA}"
+          fi
+          echo "tags=${tags}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Whereabouts
+        env:
+          TAGS: ${{ steps.tags.outputs.tags }}
+        run: |
+          tag_args=()
+          IFS=',' read -ra tag_list <<< "${TAGS}"
+          for tag in "${tag_list[@]}"; do tag_args+=(--tag "$tag"); done
+          if [[ "${PUSH}" == "true" ]]; then out=(--push); else out=(--output type=cacheonly); fi
+          docker buildx build \
+            --provenance=false \
+            --platform linux/amd64,linux/arm64 \
+            --file Dockerfile \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            "${tag_args[@]}" "${out[@]}" .
