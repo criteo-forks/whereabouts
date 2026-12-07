@@ -518,6 +518,47 @@ func TestSkipsNADWithoutIPAM(t *testing.T) {
 	f.run(context.TODO(), getKey(nad, t))
 }
 
+func TestSkipsEmptyNAD(t *testing.T) {
+	f := newFixture(t)
+	nad := newNoIPAMNad("file-backed-test")
+	nad.Spec.Config = ""
+
+	f.nadLister = append(f.nadLister, nad)
+	f.nadObjects = append(f.nadObjects, nad)
+
+	f.run(context.TODO(), getKey(nad, t))
+}
+
+func TestRejectsMalformedNAD(t *testing.T) {
+	f := newFixture(t)
+	nad := newNoIPAMNad("malformed-test")
+	nad.Spec.Config = "{"
+
+	f.nadLister = append(f.nadLister, nad)
+	f.nadObjects = append(f.nadObjects, nad)
+
+	f.runExpectError(context.TODO(), getKey(nad, t))
+}
+
+func TestCreatesNodeSlicePoolWithEmptyNAD(t *testing.T) {
+	f := newFixture(t)
+	nad := newNad("test", "test", "10.0.0.0/24", "/24")
+	emptyNad := newNoIPAMNad("file-backed-test")
+	emptyNad.Spec.Config = ""
+	nodeSlicePool := newNodeSlicePool("test", "10.0.0.0/24", "/24",
+		v1alpha1.NodeSlicePoolStatus{
+			Allocations: []v1alpha1.NodeSliceAllocation{
+				{SliceRange: "10.0.0.0/24"},
+			},
+		}, nad)
+
+	f.nadLister = append(f.nadLister, nad, emptyNad)
+	f.nadObjects = append(f.nadObjects, nad, emptyNad)
+	f.expectNodeSlicePoolCreateAction(nodeSlicePool)
+
+	f.run(context.TODO(), getKey(nad, t))
+}
+
 // TestDoNothing checks for no action taken when no nad exists
 func TestDoNothing(t *testing.T) {
 	f := newFixture(t)
