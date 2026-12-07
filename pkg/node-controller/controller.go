@@ -609,6 +609,10 @@ func removeUnusedNodes(allocations []v1alpha1.NodeSliceAllocation, nodes []*core
 }
 
 func ipamConfiguration(nad *cncfV1.NetworkAttachmentDefinition, mountPath string) (*types.IPAMConfig, error) {
+	if nad.Spec.Config == "" {
+		return nil, config.NewMissingIPAMConfigError()
+	}
+
 	mounterWhereaboutsConfigFilePath := mountPath + whereaboutsConfigPath
 
 	ipamConfig, err := config.LoadIPAMConfiguration([]byte(nad.Spec.Config), "", mounterWhereaboutsConfigFilePath)
